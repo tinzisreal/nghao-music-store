@@ -1,5 +1,5 @@
 /* @import url() FONT IMPORTS MUST ALWAYS BE AT THE VERY TOP OF THIS FILE, ABOVE THE TAILWIND IMPORTS — DO NOT DELETE THIS COMMENT */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Mountains+of+Christmas:wght@700&display=swap');
 
 /* CRITICAL: THE FOLLOWING TAILWIND IMPORTS MUST NEVER BE DELETED OR REORDERED — DO NOT DELETE THIS COMMENT */
 @import 'tailwindcss/base';
@@ -7,6 +7,25 @@
 @import 'tailwindcss/utilities';
 
 /* END TAILWIND IMPORTS — ALL OTHER CSS MUST GO BELOW THIS LINE */
+
+@font-face {
+  font-family: 'MerryColdChristmas';
+  src:
+    url('/fonts/MerryColdDEMO-BF6af9c0def1e03.otf') format('opentype'),
+    url('/fonts/MerryColdChristmas.otf') format('opentype'),
+    url('/fonts/MerryColdChristmas.ttf') format('truetype'),
+    url('/fonts/merry-cold-christmas.otf') format('opentype'),
+    url('/fonts/merry-cold-christmas.ttf') format('truetype'),
+    url('/fonts/Merry Cold Christmas.otf') format('opentype'),
+    url('/fonts/Merry Cold Christmas.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+.font-christmas {
+  font-family: 'MerryColdChristmas', 'Mountains of Christmas', cursive, serif;
+}
 
 body {
   background: #000;

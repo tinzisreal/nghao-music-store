@@ -593,6 +593,142 @@ function saveSubscriber(db, { email, phone, source = "free_download", trackId, t
   }
 }
 
+/* ──────── Voucher Helpers ──────── */
+
+function normalizeVoucherCode(code) {
+  return String(code || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, "")
+    .slice(0, 32);
+}
+
+function formatVndLabel(amount) {
+  return `${Math.max(0, Math.round(Number(amount) || 0)).toLocaleString("vi-VN")}đ`;
+}
+
+function evaluateVoucher(db, rawCode, orderAmount) {
+  const cleanAmount = Math.max(0, Math.floor(Number(orderAmount) || 0));
+  const code = normalizeVoucherCode(rawCode);
+  if (!code) {
+    return {
+      valid: false,
+      message: "Vui lòng nhập mã giảm giá.",
+      originalAmount: cleanAmount,
+      discountAmount: 0,
+      finalAmount: cleanAmount
+    };
+  }
+
+  const vouchers = Array.isArray(db?.vouchers) ? db.vouchers : [];
+  const voucher = vouchers.find((v) => normalizeVoucherCode(v.code) === code);
+
+  if (!voucher) {
+    return {
+      valid: false,
+      message: "Mã giảm giá không tồn tại hoặc đã bị xoá.",
+      originalAmount: cleanAmount,
+      discountAmount: 0,
+      finalAmount: cleanAmount
+    };
+  }
+
+  if (voucher.active === false) {
+    return {
+      valid: false,
+      message: "Mã giảm giá này hiện đang tạm ngưng.",
+      originalAmount: cleanAmount,
+      discountAmount: 0,
+      finalAmount: cleanAmount
+    };
+  }
+
+  if (voucher.expiresAt) {
+    const expStr = String(voucher.expiresAt).trim();
+    const expMs = /^\d{4}-\d{2}-\d{2}$/.test(expStr)
+      ? Date.parse(`${expStr}T23:59:59.999+07:00`)
+      : Date.parse(expStr);
+    if (Number.isFinite(expMs) && Date.now() > expMs) {
+      return {
+        valid: false,
+        message: "Mã giảm giá đã hết hạn sử dụng.",
+        originalAmount: cleanAmount,
+        discountAmount: 0,
+        finalAmount: cleanAmount
+      };
+    }
+  }
+
+  const maxUses = Number(voucher.maxUses || 0);
+  const usedCount = Number(voucher.usedCount || 0);
+  if (maxUses > 0 && usedCount >= maxUses) {
+    return {
+      valid: false,
+      message: "Mã giảm giá đã hết lượt sử dụng.",
+      originalAmount: cleanAmount,
+      discountAmount: 0,
+      finalAmount: cleanAmount
+    };
+  }
+
+  const minOrderAmount = Number(voucher.minOrderAmount || 0);
+  if (minOrderAmount > 0 && cleanAmount < minOrderAmount) {
+    return {
+      valid: false,
+      message: `Đơn hàng tối thiểu ${formatVndLabel(minOrderAmount)} mới áp dụng được mã này.`,
+      originalAmount: cleanAmount,
+      discountAmount: 0,
+      finalAmount: cleanAmount
+    };
+  }
+
+  let discountAmount = 0;
+  const discountValue = Math.max(0, Number(voucher.discountValue) || 0);
+  if (voucher.discountType === "percent") {
+    const pct = Math.min(100, discountValue);
+    discountAmount = Math.floor((cleanAmount * pct) / 100);
+    const maxDiscount = Math.floor(Number(voucher.maxDiscount) || 0);
+    if (maxDiscount > 0) {
+      discountAmount = Math.min(discountAmount, maxDiscount);
+    }
+  } else {
+    discountAmount = Math.floor(discountValue);
+  }
+  discountAmount = Math.min(cleanAmount, Math.max(0, discountAmount));
+  const finalAmount = Math.max(0, cleanAmount - discountAmount);
+
+  return {
+    valid: true,
+    message: `Áp dụng mã ${voucher.code} thành công (-${formatVndLabel(discountAmount)})!`,
+    voucher: {
+      code: voucher.code,
+      discountType: voucher.discountType,
+      discountValue: voucher.discountValue,
+      maxDiscount: voucher.maxDiscount || undefined,
+      minOrderAmount: voucher.minOrderAmount || undefined,
+      note: voucher.note || undefined
+    },
+    originalAmount: cleanAmount,
+    discountAmount,
+    finalAmount
+  };
+}
+
+function recordVoucherUsage(db, order) {
+  if (!db || !order || !order.voucherCode || order.voucherUsageRecorded) {
+    return false;
+  }
+  const code = normalizeVoucherCode(order.voucherCode);
+  if (!code || !Array.isArray(db.vouchers)) return false;
+
+  const voucher = db.vouchers.find((v) => normalizeVoucherCode(v.code) === code);
+  if (!voucher) return false;
+
+  voucher.usedCount = Number(voucher.usedCount || 0) + 1;
+  order.voucherUsageRecorded = true;
+  return true;
+}
+
 async function triggerEmailIfPaid(order, db, { force = false } = {}) {
   // Chế độ gửi email thủ công theo yêu cầu: Khách để lại Gmail, Nghao Producer tự mở Gmail gửi file thủ công từ trang Admin
   return { sent: false, reason: "manual_mode" };
@@ -719,6 +855,9 @@ app.post(["/api/apipay/webhook", "/api/webhook", "/apipay/webhook"], express.raw
     const db = readDb();
     const matchedOrder = (db?.orders || []).find((o) => o.id === result.body.orderId);
     if (matchedOrder) {
+      if (recordVoucherUsage(db, matchedOrder)) {
+        await writeDb(db);
+      }
       const track = (db?.tracks || []).find((t) => t.id === matchedOrder.trackId);
       try {
         console.log(`[ApiPay Webhook] Bắn chuông ntfy & thông báo cho đơn ${matchedOrder.id}...`);
@@ -1126,7 +1265,7 @@ app.get("/sections", (req, res) => {
 
 // POST /orders — Tạo yêu cầu thanh toán qua ApiPay
 app.post("/orders", orderRateLimiter, async (req, res) => {
-  const { trackId, trackIds, redirectUrl, email, phone } = req.body || {};
+  const { trackId, trackIds, redirectUrl, email, phone, voucherCode } = req.body || {};
   const db = readDb();
   if (!db) return res.status(500).json({ message: "Lỗi đọc dữ liệu." });
 
@@ -1151,7 +1290,20 @@ app.post("/orders", orderRateLimiter, async (req, res) => {
     });
   }
 
-  const totalAmount = paidTracks.reduce((sum, t) => sum + Math.max(0, Math.floor(Number(t.price) || 0)), 0);
+  const originalAmount = paidTracks.reduce((sum, t) => sum + Math.max(0, Math.floor(Number(t.price) || 0)), 0);
+
+  let appliedVoucherCode = undefined;
+  let discountAmount = 0;
+  let totalAmount = originalAmount;
+  if (voucherCode && String(voucherCode).trim()) {
+    const voucherEval = evaluateVoucher(db, voucherCode, originalAmount);
+    if (!voucherEval.valid) {
+      return res.status(400).json({ message: voucherEval.message });
+    }
+    appliedVoucherCode = voucherEval.voucher.code;
+    discountAmount = voucherEval.discountAmount;
+    totalAmount = voucherEval.finalAmount;
+  }
 
   // Chống tấn công Open Redirect
   let safeRedirectUrl = undefined;
@@ -1190,6 +1342,58 @@ app.post("/orders", orderRateLimiter, async (req, res) => {
     ? `Thanh toan bai hat ${paidTracks[0].title}`.slice(0, 100)
     : `Thanh toan ${paidTracks.length} bai hat Nghao Producer`.slice(0, 100);
 
+  let cleanEmail = undefined;
+  if (email && typeof email === "string") {
+    const trimmed = email.trim().slice(0, 100);
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      cleanEmail = trimmed.toLowerCase();
+    }
+  }
+
+  let cleanPhone = undefined;
+  if (phone && (typeof phone === "string" || typeof phone === "number")) {
+    const digits = String(phone).replace(/[^\d+]/g, "").slice(0, 20);
+    if (digits.length >= 8) {
+      cleanPhone = digits;
+    }
+  }
+
+  const items = paidTracks.map((t) => ({
+    trackId: t.id,
+    title: t.title,
+    price: Math.max(0, Math.floor(Number(t.price) || 0)),
+    cover: t.cover || ""
+  }));
+
+  // Nếu voucher giảm 100% (finalAmount === 0), xác nhận đơn thành công ngay lập tức
+  if (totalAmount <= 0) {
+    const paidOrder = {
+      id: orderId,
+      trackId: paidTracks[0].id,
+      trackIds: paidTracks.map((t) => t.id),
+      items,
+      originalAmount,
+      discountAmount,
+      voucherCode: appliedVoucherCode,
+      amount: 0,
+      paidAmount: 0,
+      transferNote,
+      bank: defaultBank,
+      email: cleanEmail || undefined,
+      phone: cleanPhone || undefined,
+      status: "paid",
+      paymentResolution: "exact",
+      reconciledVia: appliedVoucherCode ? `voucher_${appliedVoucherCode}` : "voucher_free",
+      paidAt: new Date().toISOString(),
+      createdAt: new Date().toISOString()
+    };
+    recordVoucherUsage(db, paidOrder);
+    if (!db.orders) db.orders = [];
+    db.orders.push(paidOrder);
+    await writeDb(db);
+    return res.json(sanitizeOrderForClient(paidOrder, db.tracks, { includeDownloadUrl: true }));
+  }
+
   let apipayData = null;
   if (isApiPayConfigured) {
     try {
@@ -1216,34 +1420,12 @@ app.post("/orders", orderRateLimiter, async (req, res) => {
       }
     : defaultBank;
 
-  let cleanEmail = undefined;
-  if (email && typeof email === "string") {
-    const trimmed = email.trim().slice(0, 100);
-    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-      cleanEmail = trimmed.toLowerCase();
-    }
-  }
-
-  let cleanPhone = undefined;
-  if (phone && (typeof phone === "string" || typeof phone === "number")) {
-    const digits = String(phone).replace(/[^\d+]/g, "").slice(0, 20);
-    if (digits.length >= 8) {
-      cleanPhone = digits;
-    }
-  }
-
-  const items = paidTracks.map((t) => ({
-    trackId: t.id,
-    title: t.title,
-    price: Math.max(0, Math.floor(Number(t.price) || 0)),
-    cover: t.cover || ""
-  }));
-
   const order = {
     id: orderId,
     trackId: paidTracks[0].id,
     trackIds: paidTracks.map((t) => t.id),
     items,
+    ...(appliedVoucherCode ? { originalAmount, discountAmount, voucherCode: appliedVoucherCode } : {}),
     amount: Number(apipayData?.amount ?? totalAmount),
     transferNote: apipayData?.content || transferNote,
     bank,
@@ -1289,16 +1471,35 @@ app.get("/paypal/config", (req, res) => {
 
 // POST /paypal/create-order — Khởi tạo PayPal Checkout order để khách quẹt thẻ Visa/Mastercard
 app.post("/paypal/create-order", orderRateLimiter, async (req, res) => {
-  const { trackId, email, phone } = req.body || {};
+  const { trackId, email, phone, voucherCode } = req.body || {};
   const db = readDb();
   if (!db) return res.status(500).json({ message: "Lỗi đọc dữ liệu." });
 
   const track = (db.tracks || []).find((t) => t.id === trackId);
   if (!track) return res.status(404).json({ message: "Không tìm thấy bài hát." });
 
-  const trackPrice = Math.max(0, Math.floor(Number(track.price) || 0));
-  if (trackPrice <= 0) {
+  const originalAmount = Math.max(0, Math.floor(Number(track.price) || 0));
+  if (originalAmount <= 0) {
     return res.status(400).json({ message: "Bài hát miễn phí không cần thanh toán." });
+  }
+
+  let appliedVoucherCode = undefined;
+  let discountAmount = 0;
+  let trackPrice = originalAmount;
+  if (voucherCode && String(voucherCode).trim()) {
+    const voucherEval = evaluateVoucher(db, voucherCode, originalAmount);
+    if (!voucherEval.valid) {
+      return res.status(400).json({ message: voucherEval.message });
+    }
+    appliedVoucherCode = voucherEval.voucher.code;
+    discountAmount = voucherEval.discountAmount;
+    trackPrice = voucherEval.finalAmount;
+  }
+
+  if (trackPrice <= 0) {
+    return res.status(400).json({
+      message: "Đơn hàng 0đ qua voucher không cần qua cổng thẻ. Vui lòng chuyển sang tab VietQR để hoàn tất nhận miễn phí."
+    });
   }
 
   if (!isPayPalConfigured()) {
@@ -1322,6 +1523,7 @@ app.post("/paypal/create-order", orderRateLimiter, async (req, res) => {
     const order = {
       id: orderId,
       trackId,
+      ...(appliedVoucherCode ? { originalAmount, discountAmount, voucherCode: appliedVoucherCode } : {}),
       amount: trackPrice,
       amountUsd: ppOrder.amountUsd,
       currency: "USD",
@@ -1342,7 +1544,7 @@ app.post("/paypal/create-order", orderRateLimiter, async (req, res) => {
 
     if (!db.orders) db.orders = [];
     db.orders.push(order);
-    writeDb(db);
+    await writeDb(db);
 
     return res.json({
       orderId: order.id,
@@ -1397,6 +1599,7 @@ app.post("/paypal/capture-order", async (req, res) => {
     order.reconciledVia = `paypal_${captureResult.captureId}`;
     order.reconciledAt = new Date().toISOString();
     order.paidAt = new Date().toISOString();
+    recordVoucherUsage(db, order);
 
     if (!order.email && captureResult.payerEmail) {
       order.email = captureResult.payerEmail;
@@ -1921,13 +2124,14 @@ app.post("/admin/auth/login", globalLoginLimiter, (req, res) => {
   const token = createAdminToken(db);
   const isProduction = process.env.NODE_ENV === "production" || process.env.VERCEL === "1";
   const isHttps = Boolean(req.secure || req.headers["x-forwarded-proto"] === "https");
+  const cookiePath = isProduction || isHttps ? "/api" : "/";
 
   // Thiết lập HttpOnly Cookie bảo mật cao chống tấn công XSS
   res.cookie("admin_token", token, {
     httpOnly: true,
     secure: isProduction || isHttps,
     sameSite: "strict",
-    path: "/api",
+    path: cookiePath,
     maxAge: 86400 * 1000 // 24 giờ
   });
 
@@ -1938,12 +2142,13 @@ app.post("/admin/auth/login", globalLoginLimiter, (req, res) => {
 app.post("/admin/auth/logout", (req, res) => {
   const isProduction = process.env.NODE_ENV === "production" || process.env.VERCEL === "1";
   const isHttps = Boolean(req.secure || req.headers["x-forwarded-proto"] === "https");
+  const cookiePath = isProduction || isHttps ? "/api" : "/";
 
   res.cookie("admin_token", "", {
     httpOnly: true,
     secure: isProduction || isHttps,
     sameSite: "strict",
-    path: "/api",
+    path: cookiePath,
     maxAge: 0
   });
 
@@ -1951,24 +2156,25 @@ app.post("/admin/auth/logout", (req, res) => {
 });
 
 // POST /admin/auth/totp-reset — Tạo lại mã QR Google Authenticator mới (khi đổi điện thoại)
-app.post("/admin/auth/totp-reset", requireAdmin, (req, res) => {
+app.post("/admin/auth/totp-reset", requireAdmin, async (req, res) => {
   const db = readDb();
   if (!db) return res.status(500).json({ message: "Lỗi đọc dữ liệu." });
 
   db.adminTotpSecret = bufferToBase32(crypto.randomBytes(20));
   db.adminTotpConfigured = true;
-  writeDb(db);
+  await writeDb(db);
 
   const totpSetup = buildTotpSetupInfo(db.adminTotpSecret);
   const token = createAdminToken(db);
   const isProduction = process.env.NODE_ENV === "production" || process.env.VERCEL === "1";
   const isHttps = Boolean(req.secure || req.headers["x-forwarded-proto"] === "https");
+  const cookiePath = isProduction || isHttps ? "/api" : "/";
 
   res.cookie("admin_token", token, {
     httpOnly: true,
     secure: isProduction || isHttps,
     sameSite: "strict",
-    path: "/api",
+    path: cookiePath,
     maxAge: 86400 * 1000
   });
 
@@ -2002,7 +2208,12 @@ async function buildReconciliationResponse(db, syncWithApiPay = true) {
       });
       newlyMatchedCount = syncResult.newlyMatchedCount;
       if (newlyMatchedCount > 0) {
-        writeDb(db);
+        for (const ord of db.orders || []) {
+          if (ord.status === "paid") {
+            recordVoucherUsage(db, ord);
+          }
+        }
+        await writeDb(db);
         for (const ord of db.orders || []) {
           if (ord.status === "paid" && (!ord.ntfyNotifiedAt || !ord.telegramNotifiedAt || !ord.adminEmailNotifiedAt)) {
             const track = (db.tracks || []).find((t) => t.id === ord.trackId);
@@ -2277,6 +2488,7 @@ app.patch("/admin/orders/:id/status", requireAdmin, async (req, res) => {
     order.paymentResolution = (order.overpaidAmount || 0) > 0 ? "overpaid" : "exact";
     order.reconciledVia = "manual_admin";
     if (note) order.adminNote = String(note);
+    recordVoucherUsage(db, order);
   } else {
     order.paidAt = undefined;
     order.reconciledVia = undefined;
@@ -2647,6 +2859,181 @@ app.delete("/albums/:id", requireAdmin, async (req, res) => {
   res.status(204).send();
 });
 
+/* ──────── Vouchers CRUD & Validation Endpoints ──────── */
+
+// POST /vouchers/validate — Kiểm tra và tính số tiền giảm giá khi khách nhập voucher
+app.post("/vouchers/validate", (req, res) => {
+  const { code, trackId, trackIds, amount } = req.body || {};
+  const db = readDb();
+  if (!db) return res.status(500).json({ message: "Lỗi đọc dữ liệu." });
+
+  let baseAmount = Math.max(0, Math.floor(Number(amount) || 0));
+  const rawTrackIds = Array.isArray(trackIds) ? trackIds : trackId ? [trackId] : [];
+  const selectedIds = rawTrackIds.filter((id) => typeof id === "string" && id.trim().length > 0);
+
+  if (selectedIds.length > 0) {
+    const selectedTracks = selectedIds
+      .map((id) => (db.tracks || []).find((t) => t.id === id))
+      .filter(Boolean);
+    baseAmount = selectedTracks.reduce(
+      (sum, t) => sum + Math.max(0, Math.floor(Number(t.price) || 0)),
+      0
+    );
+  }
+
+  const evalResult = evaluateVoucher(db, code, baseAmount);
+  if (!evalResult.valid) {
+    return res.status(400).json(evalResult);
+  }
+  return res.json(evalResult);
+});
+
+// GET /admin/vouchers — Danh sách mã giảm giá cho Admin
+app.get("/admin/vouchers", requireAdmin, (req, res) => {
+  const db = readDb();
+  if (!db) return res.status(500).json({ message: "Lỗi đọc dữ liệu." });
+  res.json(Array.isArray(db.vouchers) ? db.vouchers : []);
+});
+
+// POST /admin/vouchers — Tạo mã giảm giá mới
+app.post("/admin/vouchers", requireAdmin, async (req, res) => {
+  const input = req.body || {};
+  const db = readDb();
+  if (!db) return res.status(500).json({ message: "Lỗi đọc dữ liệu." });
+
+  const code = normalizeVoucherCode(input.code);
+  if (!code || code.length < 2) {
+    return res.status(400).json({ message: "Mã voucher phải từ 2 ký tự trở lên (chỉ gồm chữ, số, - hoặc _)." });
+  }
+
+  if (!Array.isArray(db.vouchers)) db.vouchers = [];
+  if (db.vouchers.some((v) => normalizeVoucherCode(v.code) === code)) {
+    return res.status(409).json({ message: `Mã voucher "${code}" đã tồn tại.` });
+  }
+
+  const discountType = input.discountType === "fixed" ? "fixed" : "percent";
+  const discountValue = Math.max(0, Math.floor(Number(input.discountValue) || 0));
+  if (discountValue <= 0) {
+    return res.status(400).json({ message: "Giá trị giảm phải lớn hơn 0." });
+  }
+  if (discountType === "percent" && discountValue > 100) {
+    return res.status(400).json({ message: "Phần trăm giảm giá tối đa là 100%." });
+  }
+
+  const maxDiscount = Math.max(0, Math.floor(Number(input.maxDiscount) || 0)) || undefined;
+  const minOrderAmount = Math.max(0, Math.floor(Number(input.minOrderAmount) || 0)) || undefined;
+  const maxUses = Math.max(0, Math.floor(Number(input.maxUses) || 0)) || undefined;
+  const expiresAt = input.expiresAt ? String(input.expiresAt).trim().slice(0, 32) : undefined;
+  const note = input.note ? String(input.note).trim().slice(0, 140) : undefined;
+
+  const newVoucher = {
+    id: `vch_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    code,
+    discountType,
+    discountValue,
+    ...(discountType === "percent" && maxDiscount ? { maxDiscount } : {}),
+    ...(minOrderAmount ? { minOrderAmount } : {}),
+    ...(maxUses ? { maxUses } : {}),
+    usedCount: 0,
+    ...(expiresAt ? { expiresAt } : {}),
+    active: input.active !== false,
+    ...(note ? { note } : {}),
+    createdAt: new Date().toISOString()
+  };
+
+  db.vouchers.unshift(newVoucher);
+  await writeDb(db);
+  res.status(201).json(newVoucher);
+});
+
+// PATCH /admin/vouchers/:id — Cập nhật mã giảm giá
+app.patch("/admin/vouchers/:id", requireAdmin, async (req, res) => {
+  const { id } = req.params;
+  const patch = req.body || {};
+  const db = readDb();
+  if (!db) return res.status(500).json({ message: "Lỗi đọc dữ liệu." });
+
+  if (!Array.isArray(db.vouchers)) db.vouchers = [];
+  const idx = db.vouchers.findIndex((v) => v.id === id);
+  if (idx === -1) return res.status(404).json({ message: "Không tìm thấy voucher." });
+
+  const current = db.vouchers[idx];
+  let nextCode = current.code;
+  if (patch.code !== undefined) {
+    nextCode = normalizeVoucherCode(patch.code);
+    if (!nextCode || nextCode.length < 2) {
+      return res.status(400).json({ message: "Mã voucher phải từ 2 ký tự trở lên." });
+    }
+    if (db.vouchers.some((v, i) => i !== idx && normalizeVoucherCode(v.code) === nextCode)) {
+      return res.status(409).json({ message: `Mã voucher "${nextCode}" đã tồn tại.` });
+    }
+  }
+
+  const nextType = patch.discountType !== undefined ? (patch.discountType === "fixed" ? "fixed" : "percent") : current.discountType;
+  const nextVal = patch.discountValue !== undefined ? Math.max(0, Math.floor(Number(patch.discountValue) || 0)) : current.discountValue;
+  if (nextVal <= 0) {
+    return res.status(400).json({ message: "Giá trị giảm phải lớn hơn 0." });
+  }
+  if (nextType === "percent" && nextVal > 100) {
+    return res.status(400).json({ message: "Phần trăm giảm giá tối đa là 100%." });
+  }
+
+  const updated = {
+    ...current,
+    code: nextCode,
+    discountType: nextType,
+    discountValue: nextVal,
+    active: patch.active !== undefined ? Boolean(patch.active) : current.active
+  };
+
+  if (patch.maxDiscount !== undefined) {
+    const val = Math.max(0, Math.floor(Number(patch.maxDiscount) || 0));
+    if (val > 0 && nextType === "percent") updated.maxDiscount = val;
+    else delete updated.maxDiscount;
+  } else if (nextType === "fixed") {
+    delete updated.maxDiscount;
+  }
+
+  if (patch.minOrderAmount !== undefined) {
+    const val = Math.max(0, Math.floor(Number(patch.minOrderAmount) || 0));
+    if (val > 0) updated.minOrderAmount = val;
+    else delete updated.minOrderAmount;
+  }
+
+  if (patch.maxUses !== undefined) {
+    const val = Math.max(0, Math.floor(Number(patch.maxUses) || 0));
+    if (val > 0) updated.maxUses = val;
+    else delete updated.maxUses;
+  }
+
+  if (patch.expiresAt !== undefined) {
+    const exp = String(patch.expiresAt || "").trim().slice(0, 32);
+    if (exp) updated.expiresAt = exp;
+    else delete updated.expiresAt;
+  }
+
+  if (patch.note !== undefined) {
+    const note = String(patch.note || "").trim().slice(0, 140);
+    if (note) updated.note = note;
+    else delete updated.note;
+  }
+
+  db.vouchers[idx] = updated;
+  await writeDb(db);
+  res.json(updated);
+});
+
+// DELETE /admin/vouchers/:id — Xoá mã giảm giá
+app.delete("/admin/vouchers/:id", requireAdmin, async (req, res) => {
+  const { id } = req.params;
+  const db = readDb();
+  if (!db) return res.status(500).json({ message: "Lỗi đọc dữ liệu." });
+
+  db.vouchers = (db.vouchers || []).filter((v) => v.id !== id);
+  await writeDb(db);
+  res.status(204).send();
+});
+
 const isMainEntry = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 if (!process.env.VERCEL && isMainEntry) {
   initSupabaseStore().finally(() => {
@@ -2656,6 +3043,6 @@ if (!process.env.VERCEL && isMainEntry) {
   });
 }
 
-export { initSupabaseStore, readDb, writeDb };
+export { initSupabaseStore, readDb, writeDb, evaluateVoucher, recordVoucherUsage };
 export default app;
 

@@ -45,7 +45,10 @@ import {
   StoreSections,
   SubscriberEntry,
   NewsletterStatus,
-  BroadcastNewsletterResult
+  BroadcastNewsletterResult,
+  Voucher,
+  VoucherInput,
+  VoucherValidationResult
 } from "../types/store";
 import { sections as mockSections } from "../data/sections";
 import { producer as mockProducer, tracks as mockTracks } from "../data/tracks";
@@ -303,7 +306,13 @@ export const api = {
     return `${MEDIA_PROXY_BASE}/tracks/${encodeURIComponent(trackId)}/free-download`;
   },
 
-  async createOrder(trackIdOrIds: string | string[], redirectUrl?: string, email?: string, phone?: string): Promise<Order> {
+  async createOrder(
+    trackIdOrIds: string | string[],
+    redirectUrl?: string,
+    email?: string,
+    phone?: string,
+    voucherCode?: string
+  ): Promise<Order> {
     const isArray = Array.isArray(trackIdOrIds);
     const trackIds = isArray ? trackIdOrIds : [trackIdOrIds];
     const trackId = trackIds[0] || "";
@@ -318,7 +327,8 @@ export const api = {
             trackIds,
             redirectUrl,
             email,
-            phone
+            phone,
+            ...(voucherCode ? { voucherCode } : {})
           })
         },
         MEDIA_PROXY_BASE
@@ -402,7 +412,7 @@ export const api = {
     return request<PayPalConfig>("/paypal/config", {}, MEDIA_PROXY_BASE);
   },
 
-  createPayPalOrder(trackId: string, email?: string, phone?: string): Promise<PayPalCreateOrderResult> {
+  createPayPalOrder(trackId: string, email?: string, phone?: string, voucherCode?: string): Promise<PayPalCreateOrderResult> {
     if (USE_MOCK) {
       return mock({
         orderId: `ord_pp_${Date.now()}`,
@@ -415,7 +425,7 @@ export const api = {
       "/paypal/create-order",
       {
         method: "POST",
-        body: JSON.stringify({ trackId, email, phone })
+        body: JSON.stringify({ trackId, email, phone, ...(voucherCode ? { voucherCode } : {}) })
       },
       MEDIA_PROXY_BASE
     );
@@ -702,6 +712,41 @@ export const api = {
     return request<BroadcastNewsletterResult>("/admin/newsletter/broadcast", {
       method: "POST",
       body: JSON.stringify(payload)
+    });
+  },
+
+  validateVoucher(code: string, trackIds: string[]): Promise<VoucherValidationResult> {
+    return request<VoucherValidationResult>(
+      "/vouchers/validate",
+      {
+        method: "POST",
+        body: JSON.stringify({ code, trackIds })
+      },
+      MEDIA_PROXY_BASE
+    );
+  },
+
+  getVouchers(): Promise<Voucher[]> {
+    return request<Voucher[]>("/admin/vouchers");
+  },
+
+  createVoucher(input: VoucherInput): Promise<Voucher> {
+    return request<Voucher>("/admin/vouchers", {
+      method: "POST",
+      body: JSON.stringify(input)
+    });
+  },
+
+  updateVoucher(id: string, patch: Partial<VoucherInput>): Promise<Voucher> {
+    return request<Voucher>(`/admin/vouchers/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch)
+    });
+  },
+
+  deleteVoucher(id: string): Promise<void> {
+    return request<void>(`/admin/vouchers/${encodeURIComponent(id)}`, {
+      method: "DELETE"
     });
   }
 };

@@ -15,6 +15,8 @@ import { formatPrice, vndToUsdEstimate } from "../utils/format";
 
 interface PayPalCardCheckoutProps {
   track: Track;
+  voucherCode?: string;
+  finalAmountVnd?: number;
   email: string;
   onEmailChange: (email: string) => void;
   phone: string;
@@ -78,6 +80,8 @@ let cachedPayPalConfig: PayPalConfig | null = null;
 
 export function PayPalCardCheckout({
   track,
+  voucherCode,
+  finalAmountVnd,
   email,
   onEmailChange,
   phone,
@@ -97,8 +101,12 @@ export function PayPalCardCheckout({
   const activeOrderRef = useRef<string | null>(null);
   const renderedTrackIdRef = useRef<string | null>(null);
 
-  const priceVnd = Math.max(0, Math.floor(Number(track.price) || 0));
+  const rawPriceVnd = finalAmountVnd !== undefined ? finalAmountVnd : Number(track.price) || 0;
+  const priceVnd = Math.max(0, Math.floor(rawPriceVnd));
   const priceUsd = vndToUsdEstimate(priceVnd);
+
+  const voucherCodeRef = useRef(voucherCode);
+  voucherCodeRef.current = voucherCode;
 
   const emailRef = useRef(email);
   emailRef.current = email;
@@ -211,7 +219,12 @@ export function PayPalCardCheckout({
 
           setProcessing(true);
           try {
-            const res = await api.createPayPalOrder(trackRef.current.id, cleanEmail, cleanPhone);
+            const res = await api.createPayPalOrder(
+              trackRef.current.id,
+              cleanEmail,
+              cleanPhone,
+              voucherCodeRef.current
+            );
             activeOrderRef.current = res.orderId;
             return res.paypalOrderId;
           } catch (err) {

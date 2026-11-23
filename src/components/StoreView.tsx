@@ -14,8 +14,9 @@ import { usePlayer } from "../hooks/usePlayer";
 import { MAX_FEATURED } from "../data/sections";
 import { Track } from "../types/track";
 import { StoreData } from "../types/store";
+import { SantaHatBadge, ChristmasRibbon } from "./ChristmasEffect";
 
-export function StoreView({ data }: {data: StoreData;}) {
+export function StoreView({ data, christmasEnabled = true }: { data: StoreData; christmasEnabled?: boolean }) {
   const { producer, tracks, info } = data;
   const player = usePlayer(tracks);
   const [buying, setBuying] = useState<Track | null>(null);
@@ -64,15 +65,25 @@ export function StoreView({ data }: {data: StoreData;}) {
   return (
     <>
       <main className="mx-auto max-w-[1440px] px-3.5 pb-32 pt-3 sm:px-6 md:px-10 md:pb-36 md:pt-6">
-        <header className="mb-4 flex flex-wrap items-center justify-between gap-3 pr-20 sm:mb-6 sm:pr-24">
-          <a href="/" className="group inline-flex items-center gap-2.5 rounded-full bg-black/40 px-3 py-1.5 ring-1 ring-white/15 backdrop-blur-md transition-colors hover:bg-black/55 sm:gap-3.5 sm:px-4 sm:py-2">
-            <img
-              src="/logo-mark-white.png"
-              alt="NGHAO Music Producer Logo"
-              className="h-8 w-8 object-contain transition-transform duration-200 group-hover:scale-105 sm:h-10 sm:w-10"
-            />
+        <header className="mb-4 flex flex-wrap items-center justify-between gap-3 pr-[215px] sm:mb-6 sm:pr-[270px]">
+          <a href="/" className="group relative inline-flex items-center gap-2.5 rounded-full bg-black/40 px-3 py-1.5 ring-1 ring-white/15 backdrop-blur-md transition-colors hover:bg-black/55 sm:gap-3.5 sm:px-4 sm:py-2">
+            <div className="relative shrink-0">
+              {christmasEnabled && <SantaHatBadge />}
+              <img
+                src="/logo-mark-white.png"
+                alt="NGHAO Music Producer Logo"
+                className="h-8 w-8 object-contain transition-transform duration-200 group-hover:scale-105 sm:h-10 sm:w-10"
+              />
+            </div>
             <div className="leading-tight">
-              <span className="block text-sm font-bold tracking-[0.14em] text-white sm:text-base">NGHAO</span>
+              <div className="flex items-center gap-2">
+                <span className="block text-sm font-bold tracking-[0.14em] text-white sm:text-base">NGHAO</span>
+                {christmasEnabled && (
+                  <span className="hidden rounded-full bg-rose-500/20 px-2 py-0.5 text-[9px] font-semibold tracking-wider text-rose-200 ring-1 ring-rose-400/35 sm:inline-block">
+                    NOEL
+                  </span>
+                )}
+              </div>
               <span className="block text-[9px] font-semibold tracking-[0.18em] text-white/65 sm:text-[10px] sm:tracking-[0.2em]">
                 MUSIC PRODUCER
               </span>
@@ -93,9 +104,14 @@ export function StoreView({ data }: {data: StoreData;}) {
           trackCount={tracks.length}
           albumCount={albumCount}
           onPlay={() => featured[flowIndex] && handlePlay(featured[flowIndex].id)} />
-        
 
-        <div className="mt-8 sm:mt-12 md:mt-14">
+        {christmasEnabled && (
+          <div className="-mt-0.5">
+            <ChristmasRibbon />
+          </div>
+        )}
+
+        <div className={christmasEnabled ? "mt-3 sm:mt-5 md:mt-6" : "mt-8 sm:mt-12 md:mt-14"}>
           <CoverFlow
             tracks={featured}
             activeIndex={flowIndex}

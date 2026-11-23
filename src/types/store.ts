@@ -84,6 +84,9 @@ export interface Order {
   trackIds?: string[];
   items?: OrderItem[];
   amount: number;
+  originalAmount?: number;
+  discountAmount?: number;
+  voucherCode?: string;
   transferNote: string;
   qrUrl?: string;
   payUrl?: string;
@@ -293,4 +296,49 @@ export interface BroadcastNewsletterResult {
   failedCount?: number;
   totalTargeted: number;
   message: string;
+}
+
+export type VoucherDiscountType = "percent" | "fixed";
+
+export interface Voucher {
+  id: string;
+  code: string;
+  discountType: VoucherDiscountType;
+  discountValue: number;
+  maxDiscount?: number;
+  minOrderAmount?: number;
+  maxUses?: number;
+  usedCount: number;
+  expiresAt?: string;
+  active: boolean;
+  note?: string;
+  createdAt?: string;
+}
+
+export type VoucherInput = {
+  code: string;
+  discountType: VoucherDiscountType;
+  discountValue: number;
+  maxDiscount?: number;
+  minOrderAmount?: number;
+  maxUses?: number;
+  expiresAt?: string;
+  active: boolean;
+  note?: string;
+};
+
+export interface VoucherValidationResult {
+  valid: boolean;
+  message: string;
+  voucher?: {
+    code: string;
+    discountType: VoucherDiscountType;
+    discountValue: number;
+    maxDiscount?: number;
+    minOrderAmount?: number;
+    note?: string;
+  };
+  originalAmount: number;
+  discountAmount: number;
+  finalAmount: number;
 }

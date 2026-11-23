@@ -19,12 +19,13 @@ import { NewReleasesManager } from "../components/admin/NewReleasesManager";
 import { ContactForm } from "../components/admin/ContactForm";
 import { ReconciliationManager } from "../components/admin/ReconciliationManager";
 import { AnalyticsManager } from "../components/admin/AnalyticsManager";
+import { VoucherManager } from "../components/admin/VoucherManager";
 import { AdminLogin } from "../components/admin/AdminLogin";
 import { useAdminStore } from "../hooks/useAdminStore";
 import { TotpSetupInfo } from "../types/store";
 import { api, clearAdminToken, errorMessage, setAdminToken } from "../utils/api";
 
-type Tab = "analytics" | "tracks" | "albums" | "reconciliation" | "newReleases" | "producer" | "contact";
+type Tab = "analytics" | "tracks" | "albums" | "vouchers" | "reconciliation" | "newReleases" | "producer" | "contact";
 
 export function Admin() {
   const [authChecking, setAuthChecking] = useState(true);
@@ -110,12 +111,14 @@ function AdminDashboard({
   const [showQrModal, setShowQrModal] = useState(false);
   const [resettingQr, setResettingQr] = useState(false);
   const [copiedSecret, setCopiedSecret] = useState(false);
+  const [activeVoucherCount, setActiveVoucherCount] = useState<number | undefined>(undefined);
   const { state } = admin;
 
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: "analytics", label: "Thống kê" },
     { id: "tracks", label: "Bài hát", count: state.status === "ready" ? state.data.tracks.length : undefined },
     { id: "albums", label: "Album", count: state.status === "ready" ? state.data.albums?.length || 0 : undefined },
+    { id: "vouchers", label: "Voucher", count: activeVoucherCount },
     { id: "reconciliation", label: "Đối soát giao dịch" },
     {
       id: "newReleases",
@@ -255,6 +258,7 @@ function AdminDashboard({
                 onDelete={admin.deleteAlbum}
               />
             )}
+            {tab === "vouchers" && <VoucherManager onCountChange={setActiveVoucherCount} />}
             {tab === "reconciliation" && <ReconciliationManager />}
             {tab === "newReleases" && (
               <NewReleasesManager tracks={state.data.tracks} sections={state.data.sections} onSave={admin.saveSections} />

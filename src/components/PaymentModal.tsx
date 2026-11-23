@@ -12,11 +12,12 @@ import {
   PhoneIcon,
   QrCodeIcon,
   SendIcon,
+  TicketIcon,
   XIcon
 } from "lucide-react";
 import { useLanguage } from "../contexts/LanguageContext";
 import { Track } from "../types/track";
-import { Order } from "../types/store";
+import { Order, VoucherValidationResult } from "../types/store";
 import { api, errorMessage } from "../utils/api";
 import { formatPrice, vndToUsdEstimate } from "../utils/format";
 import { PayPalCardCheckout } from "./PayPalCardCheckout";
@@ -87,6 +88,10 @@ function PaymentContent({ tracks, onClose }: { tracks: Track[]; onClose: () => v
   const [phone, setPhone] = useState("");
   const [sendingEmail, setSendingEmail] = useState(false);
   const [emailFeedback, setEmailFeedback] = useState("");
+  const [voucherInput, setVoucherInput] = useState("");
+  const [appliedVoucher, setAppliedVoucher] = useState<VoucherValidationResult | null>(null);
+  const [voucherLoading, setVoucherLoading] = useState(false);
+  const [voucherError, setVoucherError] = useState("");
 
   // Tích nhận thông báo qua Gmail khi có bài mới (mặc định tích)
   const [subscribeNewsletter, setSubscribeNewsletter] = useState(true);
@@ -152,34 +157,71 @@ function PaymentContent({ tracks, onClose }: { tracks: Track[]; onClose: () => v
   };
 
 
-  const createOrder = useCallback(() => {
-    if (isFreeTrack) return;
-    setPhase("creating");
-    setError("");
-    setStatusNote("");
-    const redirectUrl = typeof window !== "undefined" ? window.location.origin : undefined;
-    const trackIds = tracks.map((t) => t.id);
-    api
-      .createOrder(trackIds, redirectUrl)
-      .then((o) => {
-        setOrder(o);
-        if (o.email) setEmail(o.email);
-        if (o.phone) setPhone(o.phone);
-        if (o.status === "paid") {
-          setPhase("done");
-          clearCart();
-        } else {
-          setPhase("ready");
-        }
-      })
-      .catch((err: unknown) => {
-        setError(errorMessage(err, t("orderError")));
-        setPhase("error");
-      });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tracks, isFreeTrack, clearCart]);
+  const createOrder = useCallback(
+    (voucherOverride?: string | null) => {
+      if (isFreeTrack) return;
+      setPhase("creating");
+      setError("");
+      setStatusNote("");
+      const redirectUrl = typeof window !== "undefined" ? window.location.origin : undefined;
+      const trackIds = tracks.map((t) => t.id);
+      const codeToUse = voucherOverride !== undefined ? voucherOverride || undefined : undefined;
+      api
+        .createOrder(trackIds, redirectUrl, undefined, undefined, codeToUse)
+        .then((o) => {
+          setOrder(o);
+          if (o.email) setEmail(o.email);
+          if (o.phone) setPhone(o.phone);
+          if (o.status === "paid") {
+            setPhase("done");
+            clearCart();
+          } else {
+            setPhase("ready");
+          }
+        })
+        .catch((err: unknown) => {
+          setError(errorMessage(err, t("orderError")));
+          setPhase("error");
+        });
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    },
+    [tracks, isFreeTrack, clearCart]
+  );
 
-  useEffect(() => createOrder(), [createOrder]);
+  useEffect(() => createOrder(null), [createOrder]);
+
+  const handleApplyVoucher = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = voucherInput.trim().toUpperCase();
+    if (!clean) {
+      setVoucherError("Vui lòng nhập mã giảm giá.");
+      return;
+    }
+    setVoucherLoading(true);
+    setVoucherError("");
+    try {
+      const trackIds = tracks.map((t) => t.id);
+      const res = await api.validateVoucher(clean, trackIds);
+      setAppliedVoucher(res);
+      setVoucherInput(res.voucher?.code || clean);
+      if (method === "vietqr") {
+        createOrder(res.voucher?.code || clean);
+      }
+    } catch (err) {
+      setVoucherError(errorMessage(err, "Mã giảm giá không hợp lệ."));
+    } finally {
+      setVoucherLoading(false);
+    }
+  };
+
+  const handleRemoveVoucher = () => {
+    setAppliedVoucher(null);
+    setVoucherInput("");
+    setVoucherError("");
+    if (method === "vietqr") {
+      createOrder(null);
+    }
+  };
 
   // Tự động kiểm tra trạng thái đơn hàng từ webhook ApiPay (transaction.in) mỗi 3 giây
   useEffect(() => {
@@ -738,10 +780,65 @@ function PaymentContent({ tracks, onClose }: { tracks: Track[]; onClose: () => v
             </button>
           </div>
 
+          {/* Hộp nhập mã giảm giá (Voucher) */}
+          <div className="mt-3 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+            {appliedVoucher?.valid ? (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs">
+                  <TicketIcon className="h-4 w-4 shrink-0 text-emerald-400" />
+                  <span className="rounded-lg bg-emerald-500/20 px-2 py-0.5 font-mono font-bold text-emerald-300 ring-1 ring-emerald-500/30">
+                    {appliedVoucher.voucher?.code}
+                  </span>
+                  <span className="text-emerald-300">
+                    Giảm {formatPrice(appliedVoucher.discountAmount)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleRemoveVoucher}
+                  className="rounded-full bg-white/10 px-3 py-1 text-xs text-white/75 transition-colors hover:bg-white/20 hover:text-white"
+                >
+                  Bỏ mã
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleApplyVoucher} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <div className="relative flex-1">
+                  <TicketIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40" />
+                  <input
+                    type="text"
+                    value={voucherInput}
+                    onChange={(e) => {
+                      setVoucherInput(e.target.value.toUpperCase());
+                      if (voucherError) setVoucherError("");
+                    }}
+                    placeholder="Nhập mã giảm giá (nếu có)…"
+                    className="w-full rounded-xl bg-black/35 py-2 pl-9 pr-3 text-xs uppercase tracking-wider text-white ring-1 ring-inset ring-white/15 placeholder:normal-case placeholder:tracking-normal placeholder:text-white/35 focus:outline-none focus:ring-2 focus:ring-ember"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={voucherLoading || !voucherInput.trim()}
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-white/15 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/25 disabled:opacity-45"
+                >
+                  {voucherLoading && <Loader2Icon className="h-3.5 w-3.5 animate-spin" />}
+                  Áp dụng
+                </button>
+              </form>
+            )}
+            {voucherError && (
+              <p className="mt-1.5 text-xs text-rose-300" role="alert">
+                {voucherError}
+              </p>
+            )}
+          </div>
+
           {method === "card" ? (
             <div className="mt-5">
               <PayPalCardCheckout
                 track={track}
+                voucherCode={appliedVoucher?.valid ? appliedVoucher.voucher?.code : undefined}
+                finalAmountVnd={appliedVoucher?.valid ? appliedVoucher.finalAmount : undefined}
                 email={email}
                 onEmailChange={setEmail}
                 phone={phone}
@@ -765,7 +862,7 @@ function PaymentContent({ tracks, onClose }: { tracks: Track[]; onClose: () => v
                   <p className="mt-3 max-w-sm text-white/75">{error}</p>
                   <button
                     type="button"
-                    onClick={createOrder}
+                    onClick={() => createOrder(appliedVoucher?.valid ? appliedVoucher.voucher?.code : null)}
                     className="mt-6 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-black">
                     {t("retry")}
                   </button>
@@ -796,9 +893,21 @@ function PaymentContent({ tracks, onClose }: { tracks: Track[]; onClose: () => v
 
                   <div className="flex flex-col">
                     <p className="text-xs text-white/60 sm:text-sm">{t("amount")}</p>
-                    <p className="text-2xl font-semibold tabular-nums text-ember sm:text-3xl">
-                      {formatPrice(order.amount)}
-                    </p>
+                    <div className="flex flex-wrap items-baseline gap-2.5">
+                      <p className="text-2xl font-semibold tabular-nums text-ember sm:text-3xl">
+                        {formatPrice(order.amount)}
+                      </p>
+                      {(order.discountAmount || 0) > 0 && order.originalAmount ? (
+                        <>
+                          <span className="text-sm text-white/40 line-through tabular-nums">
+                            {formatPrice(order.originalAmount)}
+                          </span>
+                          <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                            -{formatPrice(order.discountAmount || 0)}
+                          </span>
+                        </>
+                      ) : null}
+                    </div>
 
                     {order.status === "underpaid" && (order.shortfallAmount || 0) > 0 && (
                       <div
