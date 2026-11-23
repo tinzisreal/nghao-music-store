@@ -449,7 +449,7 @@ function VoucherModal({
         </div>
 
         <div className="mt-5 space-y-4">
-          <Field label="Mã Voucher (Khách nhập khi thanh toán)" required>
+          <Field label="Mã Voucher (Khách nhập khi thanh toán) *">
             <div className="flex gap-2">
               <input
                 type="text"
@@ -482,7 +482,7 @@ function VoucherModal({
               </select>
             </Field>
 
-            <Field label={discountType === "percent" ? "Mức giảm (%)" : "Số tiền giảm (VNĐ)"} required>
+            <Field label={discountType === "percent" ? "Mức giảm (%) *" : "Số tiền giảm (VNĐ) *"}>
               <input
                 type="number"
                 min={1}
