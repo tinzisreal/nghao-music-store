@@ -6,14 +6,28 @@ import { formatPrice } from "../utils/format";
 import { Track } from "../types/track";
 
 interface CartDrawerProps {
+  storeTracks?: Track[];
   onCheckout: (tracks: Track[]) => void;
 }
 
-export function CartDrawer({ onCheckout }: CartDrawerProps) {
+export function CartDrawer({ storeTracks, onCheckout }: CartDrawerProps) {
   const { items, isCartOpen, closeCart, removeFromCart, clearCart, totalItems, totalPrice } = useCart();
 
+  const soldOutIds = React.useMemo(() => {
+    const set = new Set<string>();
+    for (const item of items) {
+      const live = storeTracks?.find((t) => t.id === item.id);
+      if (live ? live.isSoldOut : item.isSoldOut) {
+        set.add(item.id);
+      }
+    }
+    return set;
+  }, [items, storeTracks]);
+
+  const hasSoldOut = soldOutIds.size > 0;
+
   const handleCheckout = () => {
-    if (items.length === 0) return;
+    if (items.length === 0 || hasSoldOut) return;
     const checkoutItems = [...items];
     closeCart();
     onCheckout(checkoutItems);
@@ -85,10 +99,16 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {items.map((track) => (
+                  {items.map((track) => {
+                    const isSoldOut = soldOutIds.has(track.id);
+                    return (
                     <div
                       key={track.id}
-                      className="group flex items-center gap-3.5 rounded-2xl border border-white/10 bg-white/[0.04] p-3 transition-colors hover:border-white/20 hover:bg-white/[0.08]"
+                      className={`group flex items-center gap-3.5 rounded-2xl border p-3 transition-colors ${
+                        isSoldOut
+                          ? "border-rose-500/40 bg-rose-500/10"
+                          : "border-white/10 bg-white/[0.04] hover:border-white/20 hover:bg-white/[0.08]"
+                      }`}
                     >
                       {/* Bìa bài hát */}
                       <div className="relative h-14 w-14 flex-shrink-0 overflow-hidden rounded-xl bg-black/40 ring-1 ring-white/10">
@@ -96,7 +116,7 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
                           <img
                             src={track.cover}
                             alt={track.title}
-                            className="h-full w-full object-cover"
+                            className={`h-full w-full object-cover ${isSoldOut ? "opacity-55 grayscale" : ""}`}
                             loading="lazy"
                           />
                         ) : (
@@ -108,7 +128,14 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
 
                       {/* Chi tiết bài */}
                       <div className="min-w-0 flex-1">
-                        <h4 className="truncate text-sm font-semibold text-white">{track.title}</h4>
+                        <div className="flex items-center gap-1.5">
+                          <h4 className="truncate text-sm font-semibold text-white">{track.title}</h4>
+                          {isSoldOut && (
+                            <span className="shrink-0 rounded bg-rose-500/25 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-rose-200 ring-1 ring-rose-400/40">
+                              Sold Out
+                            </span>
+                          )}
+                        </div>
                         <p className="truncate text-xs text-white/50">
                           {track.genre || "Instrumental"} {track.bpm ? `· ${track.bpm} BPM` : ""}
                         </p>
@@ -127,7 +154,8 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
                         <Trash2Icon className="h-4 w-4" />
                       </button>
                     </div>
-                  ))}
+                  );
+                  })}
                 </div>
               )}
             </div>
@@ -148,13 +176,20 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
                   </div>
                 </div>
 
+                {hasSoldOut && (
+                  <p className="mb-3 rounded-xl border border-rose-500/35 bg-rose-500/15 px-3 py-2 text-xs text-rose-200">
+                    Có bài hát đã hết hàng (Sold Out). Vui lòng xoá khỏi giỏ trước khi thanh toán.
+                  </p>
+                )}
+
                 <button
                   type="button"
+                  disabled={hasSoldOut}
                   onClick={handleCheckout}
-                  className="relative flex w-full items-center justify-center gap-2 rounded-2xl bg-white py-3.5 text-sm font-semibold text-black shadow-xl transition-all duration-200 hover:bg-white/90 active:scale-[0.98]"
+                  className="relative flex w-full items-center justify-center gap-2 rounded-2xl bg-white py-3.5 text-sm font-semibold text-black shadow-xl transition-all duration-200 hover:bg-white/90 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-white/20 disabled:text-white/50"
                 >
-                  <ShoppingBagIcon className="h-4 w-4 text-black" />
-                  Tiến hành thanh toán ({totalItems} bài)
+                  <ShoppingBagIcon className="h-4 w-4" />
+                  {hasSoldOut ? "Vui lòng xoá bài Sold Out" : `Tiến hành thanh toán (${totalItems} bài)`}
                 </button>
 
                 <div className="mt-3 flex items-center justify-between">

@@ -35,6 +35,7 @@ export function StoreView({ data, christmasEnabled = true }: { data: StoreData; 
   };
 
   const handleBuy = (track: Track) => {
+    if (track.isSoldOut) return;
     if (track.isPreorder) {
       setPreordering(track);
       return;
@@ -174,7 +175,10 @@ export function StoreView({ data, christmasEnabled = true }: { data: StoreData; 
         }}
       />
       <PreorderModal track={preordering} onClose={() => setPreordering(null)} />
-      <CartDrawer onCheckout={(tracks) => setCartCheckoutTracks(tracks)} />
+      <CartDrawer
+        storeTracks={tracks}
+        onCheckout={(checkoutTracks) => setCartCheckoutTracks(checkoutTracks)}
+      />
     </>);
 
 }

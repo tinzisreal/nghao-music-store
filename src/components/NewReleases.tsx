@@ -75,9 +75,16 @@ export function NewReleases({ title, tracks, currentId, isPlaying, onPlay, onBuy
                   </span>
                 </div>
                 <div className="min-w-0">
-                  <p className={`truncate text-sm font-semibold sm:text-base sm:font-medium ${active ? "text-ember" : "text-white"}`}>
-                    {track.title}
-                  </p>
+                  <div className="flex items-center gap-1.5">
+                    <p className={`truncate text-sm font-semibold sm:text-base sm:font-medium ${active ? "text-ember" : "text-white"}`}>
+                      {track.title}
+                    </p>
+                    {track.isSoldOut && (
+                      <span className="shrink-0 rounded-full bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-rose-300 ring-1 ring-rose-400/35">
+                        {t("soldOut")}
+                      </span>
+                    )}
+                  </div>
                   <p className="truncate text-xs text-white/55 sm:text-sm">
                     {track.album} <span className="md:hidden">· {track.isPreorder ? (track.duration > 0 ? formatTime(track.duration) : "Pre-order") : formatTime(track.duration)}</span>
                   </p>
@@ -92,17 +99,30 @@ export function NewReleases({ title, tracks, currentId, isPlaying, onPlay, onBuy
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => onBuy(track)}
-                  aria-label={track.isPreorder ? `Pre-order ${track.title}` : t("buyAria", { title: track.title, price: formatPrice(track.price) })}
-                  className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition-all duration-150 active:scale-95 sm:px-3.5 sm:text-sm ${
-                    track.isPreorder
-                      ? "bg-gradient-to-r from-amber-500 to-orange-500 text-black font-bold shadow-md shadow-amber-500/20 hover:brightness-110"
-                      : "bg-white/12 text-white ring-1 ring-inset ring-white/20 hover:bg-white hover:text-black sm:font-medium"
+                  disabled={!!track.isSoldOut}
+                  onClick={() => !track.isSoldOut && onBuy(track)}
+                  aria-label={
+                    track.isSoldOut
+                      ? t("soldOutAria", { title: track.title })
+                      : track.isPreorder
+                        ? `Pre-order ${track.title}`
+                        : t("buyAria", { title: track.title, price: formatPrice(track.price) })
+                  }
+                  className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition-all duration-150 sm:px-3.5 sm:text-sm ${
+                    track.isSoldOut
+                      ? "cursor-not-allowed bg-rose-500/15 text-rose-300 ring-1 ring-inset ring-rose-400/35"
+                      : track.isPreorder
+                        ? "active:scale-95 bg-gradient-to-r from-amber-500 to-orange-500 text-black font-bold shadow-md shadow-amber-500/20 hover:brightness-110"
+                        : "active:scale-95 bg-white/12 text-white ring-1 ring-inset ring-white/20 hover:bg-white hover:text-black sm:font-medium"
                   }`}>
-                  {track.isPreorder ? `Pre-order · ${formatPrice(track.price)}` : formatPrice(track.price)}
+                  {track.isSoldOut
+                    ? t("soldOut")
+                    : track.isPreorder
+                      ? `Pre-order · ${formatPrice(track.price)}`
+                      : formatPrice(track.price)}
                 </button>
 
-                {!track.isPreorder && Math.max(0, Math.floor(Number(track.price) || 0)) > 0 && (
+                {!track.isSoldOut && !track.isPreorder && Math.max(0, Math.floor(Number(track.price) || 0)) > 0 && (
                   <button
                     type="button"
                     onClick={(e) => {

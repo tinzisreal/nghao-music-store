@@ -1028,6 +1028,10 @@ app.get("/tracks/:id/free-download", async (req, res) => {
   const track = (db.tracks || []).find((t) => t.id === id);
   if (!track) return res.status(404).send("Không tìm thấy bài hát.");
 
+  if (track.isSoldOut) {
+    return res.status(403).send("Bài hát này đã hết hàng (Sold Out).");
+  }
+
   if (track.isPreorder) {
     return res.status(403).send("Bài hát này ở chế độ Pre-order. Vui lòng liên hệ Zalo 0333 025 864.");
   }
@@ -1283,6 +1287,17 @@ app.post("/orders", orderRateLimiter, async (req, res) => {
     return res.status(404).json({ message: "Không tìm thấy bài hát nào trong đơn hàng." });
   }
 
+  const soldOutTracks = selectedTracks.filter((t) => Boolean(t.isSoldOut));
+  if (soldOutTracks.length > 0) {
+    const names = soldOutTracks.map((t) => `"${t.title}"`).join(", ");
+    return res.status(409).json({
+      message:
+        soldOutTracks.length === 1
+          ? `Bài hát ${names} đã hết hàng (Sold Out), không thể thanh toán.`
+          : `Các bài hát ${names} đã hết hàng (Sold Out), vui lòng xóa khỏi giỏ hàng trước khi thanh toán.`
+    });
+  }
+
   const paidTracks = selectedTracks.filter((t) => Math.max(0, Math.floor(Number(t.price) || 0)) > 0);
   if (paidTracks.length === 0) {
     return res.status(400).json({
@@ -1477,6 +1492,12 @@ app.post("/paypal/create-order", orderRateLimiter, async (req, res) => {
 
   const track = (db.tracks || []).find((t) => t.id === trackId);
   if (!track) return res.status(404).json({ message: "Không tìm thấy bài hát." });
+
+  if (track.isSoldOut) {
+    return res.status(409).json({
+      message: `Bài hát "${track.title}" đã hết hàng (Sold Out), không thể thanh toán.`
+    });
+  }
 
   const originalAmount = Math.max(0, Math.floor(Number(track.price) || 0));
   if (originalAmount <= 0) {
@@ -2661,6 +2682,9 @@ app.post("/tracks", requireAdmin, async (req, res) => {
   if (input.price !== undefined) {
     input.price = Math.max(0, Math.floor(Number(input.price) || 0));
   }
+  if (input.isSoldOut !== undefined) {
+    input.isSoldOut = Boolean(input.isSoldOut);
+  }
 
   const newTrack = {
     ...input,
@@ -2717,6 +2741,9 @@ app.patch("/tracks/:id", requireAdmin, async (req, res) => {
 
   if (patch.price !== undefined) {
     patch.price = Math.max(0, Math.floor(Number(patch.price) || 0));
+  }
+  if (patch.isSoldOut !== undefined) {
+    patch.isSoldOut = Boolean(patch.isSoldOut);
   }
 
   // Bảo vệ: Nếu client gửi lên URL proxy ngụy trang (/tiktok-sdk, /v2/media/...) thay vì link Cloudinary mới, giữ nguyên Cloudinary gốc

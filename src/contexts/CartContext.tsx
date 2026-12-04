@@ -43,6 +43,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const addToCart = useCallback((track: Track) => {
     if (!track || !track.id) return;
+    if (track.isSoldOut) {
+      toast.error(`"${track.title}" đã hết hàng (Sold Out).`);
+      return;
+    }
     setItems((prev) => {
       if (prev.some((t) => t.id === track.id)) {
         toast.info(`"${track.title}" đã có trong giỏ hàng.`);

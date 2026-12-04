@@ -68,6 +68,7 @@ function EditorForm({ track, genres, albums = [], featuredFull, onClose, onSave 
   const [demoEnd, setDemoEnd] = useState<number>(track?.demoEnd ?? (track?.duration ?? 60));
   const [featured, setFeatured] = useState(!!track?.featured);
   const [isPreorder, setIsPreorder] = useState(!!track?.isPreorder);
+  const [isSoldOut, setIsSoldOut] = useState(!!track?.isSoldOut);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
 
@@ -125,7 +126,8 @@ function EditorForm({ track, genres, albums = [], featuredFull, onClose, onSave 
           price: priceNum,
           duration: seconds || 300,
           featured,
-          isPreorder
+          isPreorder,
+          isSoldOut
         },
         track?.id
       );
@@ -314,6 +316,13 @@ function EditorForm({ track, genres, albums = [], featuredFull, onClose, onSave 
               onChange={setIsPreorder}
               label="Chế độ Đặt trước (Pre-order)"
               description="Bật chế độ này: Cửa hàng sẽ không chạy nhạc, nút hiển thị 'Pre-order · [giá]', khi khách bấm vào sẽ mở thông tin liên hệ Zalo 0333 025 864 để bàn bạc thay vì mua qua cổng thanh toán tự động."
+            />
+
+            <Toggle
+              checked={isSoldOut}
+              onChange={setIsSoldOut}
+              label="Hết hàng (Sold Out)"
+              description="Bật chế độ này: Khách vẫn nghe thử được đoạn demo, nhưng sẽ hiển thị nhãn SOLD OUT, khóa nút Mua / Thêm vào giỏ hàng và chặn thanh toán."
             />
           </div>
         </fieldset>

@@ -118,9 +118,14 @@ export function AllTracks({ tracks, currentId, isPlaying, onPlay, onBuy }: AllTr
                   <div className="relative aspect-square overflow-hidden rounded-[14px] sm:rounded-[16px]">
                     <img src={track.cover} alt="" className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]" />
                     <div className="progressive-cover-fade" />
-                    <span className="absolute left-2 top-2 max-w-[70%] truncate rounded-full progressive-glass-pill px-2.5 py-0.5 text-[10px] font-medium text-white/95 sm:text-[11px]">
+                    <span className={`absolute left-2 top-2 ${track.isSoldOut ? "max-w-[52%]" : "max-w-[70%]"} truncate rounded-full progressive-glass-pill px-2.5 py-0.5 text-[10px] font-medium text-white/95 sm:text-[11px]`}>
                       {track.genre}
                     </span>
+                    {track.isSoldOut && (
+                      <span className="absolute right-2 top-2 rounded-full bg-rose-600/90 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white ring-1 ring-rose-300/40 backdrop-blur-md shadow-md">
+                        {t("soldOut")}
+                      </span>
+                    )}
                     {track.isPreorder ? (
                       <span className="absolute bottom-2 right-2 flex items-center gap-1 rounded-full bg-black/75 px-2 py-0.5 text-[10px] font-semibold text-amber-300 ring-1 ring-amber-400/40 backdrop-blur-md shadow-md sm:text-[11px]">
                         <SparklesIcon className="h-3 w-3 fill-amber-300 text-amber-300" aria-hidden />
@@ -147,19 +152,30 @@ export function AllTracks({ tracks, currentId, isPlaying, onPlay, onBuy }: AllTr
                 <div className="mt-auto flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => onBuy(track)}
-                    aria-label={track.isPreorder ? `Pre-order ${track.title}` : t("buyAria", { title: track.title, price: formatPrice(track.price) })}
-                    className={`flex-1 whitespace-nowrap rounded-full px-2.5 py-2 text-xs font-semibold transition-all duration-150 active:scale-95 sm:px-3 sm:text-sm ${
-                      track.isPreorder
-                        ? "bg-gradient-to-r from-amber-500 to-orange-500 text-black font-bold shadow-lg shadow-amber-500/20 hover:brightness-110"
-                        : "bg-white/12 text-white ring-1 ring-inset ring-white/20 hover:bg-white hover:text-black sm:font-medium"
+                    disabled={!!track.isSoldOut}
+                    onClick={() => !track.isSoldOut && onBuy(track)}
+                    aria-label={
+                      track.isSoldOut
+                        ? t("soldOutAria", { title: track.title })
+                        : track.isPreorder
+                          ? `Pre-order ${track.title}`
+                          : t("buyAria", { title: track.title, price: formatPrice(track.price) })
+                    }
+                    className={`flex-1 whitespace-nowrap rounded-full px-2.5 py-2 text-xs font-semibold transition-all duration-150 sm:px-3 sm:text-sm ${
+                      track.isSoldOut
+                        ? "cursor-not-allowed bg-rose-500/15 text-rose-300 ring-1 ring-inset ring-rose-400/35"
+                        : track.isPreorder
+                          ? "active:scale-95 bg-gradient-to-r from-amber-500 to-orange-500 text-black font-bold shadow-lg shadow-amber-500/20 hover:brightness-110"
+                          : "active:scale-95 bg-white/12 text-white ring-1 ring-inset ring-white/20 hover:bg-white hover:text-black sm:font-medium"
                     }`}>
-                    {track.isPreorder
-                      ? `Pre-order · ${formatPrice(track.price)}`
-                      : `${t("buy")} · ${formatPrice(track.price)}`}
+                    {track.isSoldOut
+                      ? t("soldOut")
+                      : track.isPreorder
+                        ? `Pre-order · ${formatPrice(track.price)}`
+                        : `${t("buy")} · ${formatPrice(track.price)}`}
                   </button>
 
-                  {!track.isPreorder && Math.max(0, Math.floor(Number(track.price) || 0)) > 0 && (
+                  {!track.isSoldOut && !track.isPreorder && Math.max(0, Math.floor(Number(track.price) || 0)) > 0 && (
                     <button
                       type="button"
                       onClick={(e) => {

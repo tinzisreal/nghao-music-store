@@ -86,6 +86,11 @@ export function CoverFlow({ tracks, activeIndex, isPlaying, onSelect, onPlay }: 
                 <div className="relative aspect-square overflow-hidden rounded-[18px] sm:rounded-[20px]">
                   <img src={track.cover} alt="" className="h-full w-full object-cover" />
                   <div className="progressive-cover-fade" />
+                  {track.isSoldOut && (
+                    <span className="absolute right-2.5 top-2.5 rounded-full bg-rose-600/90 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white ring-1 ring-rose-300/40 backdrop-blur-md shadow-md sm:text-[11px]">
+                      {t("soldOut")}
+                    </span>
+                  )}
                   {isActive && (
                     track.isPreorder ? (
                       <span className="absolute bottom-2.5 right-2.5 flex items-center gap-1 rounded-full bg-black/75 px-2.5 py-1 text-xs font-semibold text-amber-300 ring-1 ring-amber-400/40 backdrop-blur-md shadow-lg">

@@ -194,8 +194,9 @@ export function TrackManager({ tracks, albums = [], onSave, onPatch, onDelete, o
 
   const featuredCount = tracks.filter((t) => t.featured).length;
   const featuredFull = featuredCount >= MAX_FEATURED;
+  const soldOutCount = tracks.filter((t) => t.isSoldOut).length;
 
-  const toggleFlag = async (t: Track, key: "featured" | "isPreorder") => {
+  const toggleFlag = async (t: Track, key: "featured" | "isPreorder" | "isSoldOut") => {
     if (key === "featured" && !t[key] && featuredFull) {
       toast.error(`Chỉ được tối đa ${MAX_FEATURED} bài nổi bật. Tắt bớt một bài trước nhé.`);
       return;
@@ -208,6 +209,12 @@ export function TrackManager({ tracks, albums = [], onSave, onPatch, onDelete, o
           !t.isPreorder
             ? `Đã bật Pre-order cho bài "${t.title}"`
             : `Đã tắt Pre-order cho bài "${t.title}"`
+        );
+      } else if (key === "isSoldOut") {
+        toast.success(
+          !t.isSoldOut
+            ? `Đã đánh dấu Sold Out cho bài "${t.title}"`
+            : `Đã mở bán lại bài "${t.title}"`
         );
       }
     } catch (err) {
@@ -242,6 +249,12 @@ export function TrackManager({ tracks, albums = [], onSave, onPatch, onDelete, o
             <span className={featuredFull ? "text-ember" : ""}>
               Nổi bật {featuredCount}/{MAX_FEATURED}
             </span>
+            {soldOutCount > 0 && (
+              <>
+                {" · "}
+                <span className="text-rose-300">Sold out {soldOutCount}</span>
+              </>
+            )}
           </p>
         </div>
         <div className="flex gap-3">
@@ -306,7 +319,7 @@ export function TrackManager({ tracks, albums = [], onSave, onPatch, onDelete, o
       )}
 
       <div className="mt-6 overflow-hidden rounded-3xl border border-white/10 bg-white/[0.02]">
-        <div className="hidden grid-cols-[6rem_3.5rem_minmax(0,1fr)_6.5rem_5.5rem_4rem_10.5rem_5.5rem] items-center gap-4 border-b border-white/10 px-4 py-3 text-xs text-white/45 lg:grid">
+        <div className="hidden grid-cols-[6rem_3.5rem_minmax(0,1fr)_6.5rem_5.5rem_4rem_13.5rem_5.5rem] items-center gap-4 border-b border-white/10 px-4 py-3 text-xs text-white/45 lg:grid">
           <span># Thứ tự</span>
           <span />
           <span>Bài hát</span>
@@ -339,7 +352,7 @@ export function TrackManager({ tracks, albums = [], onSave, onPatch, onDelete, o
               return (
                 <li
                   key={t.id}
-                  className={`grid grid-cols-[auto_3.5rem_minmax(0,1fr)_auto] items-center gap-3 px-3 py-3 transition-opacity duration-150 lg:grid-cols-[6rem_3.5rem_minmax(0,1fr)_6.5rem_5.5rem_4rem_10.5rem_5.5rem] lg:gap-4 lg:px-4 ${
+                  className={`grid grid-cols-[auto_3.5rem_minmax(0,1fr)_auto] items-center gap-3 px-3 py-3 transition-opacity duration-150 lg:grid-cols-[6rem_3.5rem_minmax(0,1fr)_6.5rem_5.5rem_4rem_13.5rem_5.5rem] lg:gap-4 lg:px-4 ${
                     busy ? "opacity-60" : ""
                   }`}
                 >
@@ -404,6 +417,11 @@ export function TrackManager({ tracks, albums = [], onSave, onPatch, onDelete, o
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
                       <p className="truncate font-medium">{t.title}</p>
+                      {t.isSoldOut && (
+                        <span className="shrink-0 rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-rose-300 ring-1 ring-rose-500/35">
+                          Sold Out
+                        </span>
+                      )}
                       {t.isPreorder && (
                         <span className="shrink-0 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300 ring-1 ring-amber-500/30">
                           Pre-order
@@ -445,6 +463,9 @@ export function TrackManager({ tracks, albums = [], onSave, onPatch, onDelete, o
                     </FlagChip>
                     <FlagChip active={!!t.isPreorder} disabled={busy} onClick={() => toggleFlag(t, "isPreorder")}>
                       Pre-order
+                    </FlagChip>
+                    <FlagChip active={!!t.isSoldOut} disabled={busy} tone="danger" onClick={() => toggleFlag(t, "isSoldOut")}>
+                      Sold Out
                     </FlagChip>
                   </div>
                   <div className="flex justify-end gap-1">
@@ -553,7 +574,23 @@ export function TrackManager({ tracks, albums = [], onSave, onPatch, onDelete, o
 
 }
 
-function FlagChip({ active, disabled, onClick, children }: {active: boolean;disabled: boolean;onClick: () => void;children: React.ReactNode;}) {
+function FlagChip({
+  active,
+  disabled,
+  tone = "default",
+  onClick,
+  children
+}: {
+  active: boolean;
+  disabled: boolean;
+  tone?: "default" | "danger";
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  const activeClass =
+    tone === "danger"
+      ? "bg-rose-500/90 font-semibold text-white ring-1 ring-rose-400/50"
+      : "bg-ember/90 font-medium text-black";
   return (
     <button
       type="button"
@@ -561,7 +598,7 @@ function FlagChip({ active, disabled, onClick, children }: {active: boolean;disa
       disabled={disabled}
       onClick={onClick}
       className={`whitespace-nowrap rounded-full px-3 py-1 text-xs transition-colors duration-150 ${
-      active ? "bg-ember/90 font-medium text-black" : "bg-white/[0.06] text-white/55 ring-1 ring-inset ring-white/10 hover:text-white"}`
+      active ? activeClass : "bg-white/[0.06] text-white/55 ring-1 ring-inset ring-white/10 hover:text-white"}`
       }>
       
       {children}

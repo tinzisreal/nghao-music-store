@@ -13,6 +13,7 @@ export interface Track {
   demoStart?: number; // giây bắt đầu đoạn demo (mặc định 0)
   featured?: boolean; // shown in the cover flow
   isPreorder?: boolean; // Chế độ đặt trước (Pre-order): không chạy nhạc, nút Pre-order, liên hệ Zalo
+  isSoldOut?: boolean; // Chế độ hết hàng (Sold Out): vẫn nghe thử demo, khóa mua & giỏ hàng
 }
 
 /** Payload for creating / editing a track from the admin page. */

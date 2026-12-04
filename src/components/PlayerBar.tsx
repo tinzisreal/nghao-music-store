@@ -107,18 +107,29 @@ export function PlayerBar({
             <VolumeControl volume={volume} muted={muted} onVolumeChange={onVolumeChange} onToggleMute={onToggleMute} />
           </div>
 
-          {/* Buy or Pre-order button & Cart toggle */}
+          {/* Buy, Pre-order or Sold Out button & Cart toggle */}
           <div className="flex shrink-0 items-center gap-1.5 sm:order-4">
             <button
               type="button"
-              onClick={onBuy}
-              aria-label={track.isPreorder ? `Pre-order ${track.title}` : t("buyAria", { title: track.title, price: formatPrice(track.price) })}
-              className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-semibold shadow-md transition-transform duration-150 active:scale-95 sm:px-4 sm:py-2.5 sm:text-sm ${
-                track.isPreorder
-                  ? "bg-gradient-to-r from-amber-500 to-orange-500 text-black font-bold hover:brightness-110"
-                  : "bg-white text-black hover:bg-white/90 sm:font-medium"
+              disabled={!!track.isSoldOut}
+              onClick={() => !track.isSoldOut && onBuy()}
+              aria-label={
+                track.isSoldOut
+                  ? t("soldOutAria", { title: track.title })
+                  : track.isPreorder
+                    ? `Pre-order ${track.title}`
+                    : t("buyAria", { title: track.title, price: formatPrice(track.price) })
+              }
+              className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-semibold shadow-md transition-transform duration-150 sm:px-4 sm:py-2.5 sm:text-sm ${
+                track.isSoldOut
+                  ? "cursor-not-allowed bg-rose-500/20 text-rose-200 ring-1 ring-inset ring-rose-400/35 shadow-none"
+                  : track.isPreorder
+                    ? "active:scale-95 bg-gradient-to-r from-amber-500 to-orange-500 text-black font-bold hover:brightness-110"
+                    : "active:scale-95 bg-white text-black hover:bg-white/90 sm:font-medium"
               }`}>
-              {track.isPreorder ? (
+              {track.isSoldOut ? (
+                <span>{t("soldOut")}</span>
+              ) : track.isPreorder ? (
                 <>
                   <SparklesIcon className="h-3.5 w-3.5 fill-black sm:h-4 sm:w-4" aria-hidden />
                   <span>Pre-order · {formatPrice(track.price)}</span>
@@ -132,7 +143,7 @@ export function PlayerBar({
               )}
             </button>
 
-            {!track.isPreorder && Math.max(0, Math.floor(Number(track.price) || 0)) > 0 && (
+            {!track.isSoldOut && !track.isPreorder && Math.max(0, Math.floor(Number(track.price) || 0)) > 0 && (
               <button
                 type="button"
                 onClick={() => isInCart(track.id) ? removeFromCart(track.id) : addToCart(track)}
