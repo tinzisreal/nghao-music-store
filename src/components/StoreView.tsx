@@ -67,27 +67,26 @@ export function StoreView({ data, christmasEnabled = true }: { data: StoreData; 
     <>
       <main className="mx-auto max-w-[1440px] px-3.5 pb-32 pt-3 sm:px-6 md:px-10 md:pb-36 md:pt-6">
         <header className="mb-4 flex flex-wrap items-center justify-between gap-3 pr-[215px] sm:mb-6 sm:pr-[270px]">
-          <a href="/" className="group relative inline-flex items-center gap-2.5 rounded-full bg-black/40 px-3 py-1.5 ring-1 ring-white/15 backdrop-blur-md transition-colors hover:bg-black/55 sm:gap-3.5 sm:px-4 sm:py-2">
+          <a href="/" className="group relative inline-flex items-center gap-2.5 rounded-full bg-black/45 px-3.5 py-1.5 ring-1 ring-white/15 backdrop-blur-md transition-colors hover:bg-black/60 sm:gap-3.5 sm:px-4 sm:py-2">
             <div className="relative shrink-0">
               {christmasEnabled && <SantaHatBadge />}
               <img
-                src="/logo-mark-white.png"
+                src="/logo-nghao-pin.png"
                 alt="NGHAO Music Producer Logo"
-                className="h-8 w-8 object-contain transition-transform duration-200 group-hover:scale-105 sm:h-10 sm:w-10"
+                className="h-9 w-auto object-contain drop-shadow-[0_2px_10px_rgba(255,255,255,0.18)] transition-transform duration-200 group-hover:scale-105 sm:h-11"
               />
             </div>
-            <div className="leading-tight">
+            <div className="hidden border-l border-white/15 pl-3 leading-tight sm:block">
               <div className="flex items-center gap-2">
-                <span className="block text-sm font-bold tracking-[0.14em] text-white sm:text-base">NGHAO</span>
+                <span className="block text-[10px] font-semibold tracking-[0.2em] text-white/75">
+                  MUSIC PRODUCER
+                </span>
                 {christmasEnabled && (
-                  <span className="hidden rounded-full bg-rose-500/20 px-2 py-0.5 text-[9px] font-semibold tracking-wider text-rose-200 ring-1 ring-rose-400/35 sm:inline-block">
+                  <span className="rounded-full bg-rose-500/20 px-2 py-0.5 text-[9px] font-semibold tracking-wider text-rose-200 ring-1 ring-rose-400/35">
                     NOEL
                   </span>
                 )}
               </div>
-              <span className="block text-[9px] font-semibold tracking-[0.18em] text-white/65 sm:text-[10px] sm:tracking-[0.2em]">
-                MUSIC PRODUCER
-              </span>
             </div>
           </a>
 

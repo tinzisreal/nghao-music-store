@@ -163,7 +163,7 @@ function AdminDashboard({
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0b0b0c]/90 backdrop-blur">
         <div className="mx-auto flex max-w-[1720px] w-full flex-wrap items-center justify-between gap-3 px-4 pt-4 md:px-8">
           <div className="flex items-center gap-3">
-            <img src="/logo-mark-white.png" alt="NGHAO Logo" className="h-10 w-10 object-contain" />
+            <img src="/logo-nghao-pin.png" alt="NGHAO Logo" className="h-10 w-auto object-contain drop-shadow-[0_2px_8px_rgba(255,255,255,0.15)]" />
             <div>
               <p className="text-xs text-white/50">Quản trị cửa hàng · Google Authenticator</p>
               <h1 className="text-lg font-semibold">{state.status === "ready" ? state.data.producer.name : "…"}</h1>

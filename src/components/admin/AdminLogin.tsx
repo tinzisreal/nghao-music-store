@@ -60,9 +60,9 @@ export function AdminLogin({ totpConfigured, totpSetup, onSuccess }: AdminLoginP
       <div className="liquid-glass-strong relative z-10 w-full max-w-md rounded-[32px] p-6 md:p-8">
         <div className="flex flex-col items-center text-center">
           <img
-            src="/logo-white.png"
+            src="/logo-nghao-pin.png"
             alt="NGHAO Music Producer"
-            className="h-24 w-auto object-contain drop-shadow"
+            className="h-16 w-auto object-contain drop-shadow-[0_4px_16px_rgba(255,255,255,0.2)] sm:h-20"
           />
           <span className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white/80">
             <ShieldCheckIcon className="h-3.5 w-3.5 text-ember" aria-hidden />

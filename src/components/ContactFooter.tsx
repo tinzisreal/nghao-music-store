@@ -19,9 +19,9 @@ export function ContactFooter({ name, info }: ContactFooterProps) {
       <div className="flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center gap-4">
           <img
-            src="/logo-white.png"
+            src="/logo-nghao-pin.png"
             alt="NGHAO Music Producer"
-            className="h-16 w-auto shrink-0 object-contain opacity-95"
+            className="h-12 w-auto shrink-0 object-contain opacity-95 drop-shadow-[0_2px_10px_rgba(255,255,255,0.16)] sm:h-14"
           />
           <div>
             <h2 id="contact-title" className="text-2xl font-semibold text-white">
